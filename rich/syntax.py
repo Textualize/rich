@@ -750,6 +750,7 @@ class Syntax(JupyterMixin):
             highlight_number_style,
         ) = self._get_number_styles(console)
 
+        wrap_options = render_options.update(justify="left")
         if self.word_wrap and not self.line_numbers:
             if not lines:
                 return
@@ -763,18 +764,20 @@ class Syntax(JupyterMixin):
                 no_wrap=first_line.no_wrap,
                 tab_size=first_line.tab_size,
             ).join(lines)
-            syntax_lines = console.render_lines(
-                text,
-                render_options.update(height=None, justify="left"),
-                style=background_style,
-                pad=not transparent_background,
-                new_lines=True,
-            )
-            for syntax_line in syntax_lines:
-                yield from syntax_line
+            for wrapped_text_line in self._wrap_text(console, text, wrap_options):
+                yield from _Segment.adjust_line_length(
+                    list(
+                        _Segment.apply_style(
+                            wrapped_text_line.render(console), background_style
+                        )
+                    ),
+                    render_options.max_width,
+                    style=background_style,
+                    pad=not transparent_background,
+                )
+                yield new_line
             return
 
-        wrap_options = render_options.update(justify="left")
         for line_no, line in enumerate(lines, self.start_line + line_offset):
             if self.word_wrap:
                 wrapped_lines = [
@@ -808,7 +811,7 @@ class Syntax(JupyterMixin):
                 wrapped_line_left_pad = _Segment(
                     " " * numbers_column_width + " ", background_style
                 )
-                for first, wrapped_line in loop_first(wrapped_lines):
+                for first, wrapped_segments in loop_first(wrapped_lines):
                     if first:
                         line_column = str(line_no).rjust(numbers_column_width - 2) + " "
                         if highlight_line(line_no):
@@ -819,11 +822,11 @@ class Syntax(JupyterMixin):
                             yield _Segment(line_column, number_style)
                     else:
                         yield wrapped_line_left_pad
-                    yield from wrapped_line
+                    yield from wrapped_segments
                     yield new_line
             else:
-                for wrapped_line in wrapped_lines:
-                    yield from wrapped_line
+                for wrapped_segments in wrapped_lines:
+                    yield from wrapped_segments
                     yield new_line
 
     def _apply_stylized_ranges(self, text: Text) -> None:
