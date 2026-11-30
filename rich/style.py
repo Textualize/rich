@@ -759,7 +759,15 @@ class Style:
             link_id = style._link_id
         else:
             link_id = self._link_id
-        return self._add(style, link_id)
+        combined_style = self._add(style, link_id)
+        if not combined_style._link:
+            return combined_style
+        # _add is cached, and _ansi caches codes for the first color system
+        # rendered. Return a copy with its own _ansi but the same link_id.
+        linked_style = combined_style.copy()
+        linked_style._link_id = combined_style._link_id
+        linked_style._ansi = None
+        return linked_style
 
 
 NULL_STYLE = Style()

@@ -361,6 +361,36 @@ def test_render_keeps_distinct_links_separate_in_output(no_color: bool):
     assert link_ids[0] != link_ids[1]
 
 
+@pytest.mark.parametrize(
+    "color_systems",
+    [("truecolor", "standard"), ("standard", "truecolor"), ("truecolor", "256")],
+)
+def test_linked_text_reused_across_color_systems(color_systems: tuple[str, str]):
+    """Ensure a linked Text renders with each console's own color system."""
+    expected_codes = {
+        "truecolor": "38;2;18;52;86",
+        "256": "38;5;23",
+        "standard": "90",
+    }
+    text = Text("value", style=Style(color="#123456", link="https://example.com"))
+    link_ids = []
+    for color_system in color_systems:
+        file = StringIO()
+        console = Console(
+            file=file,
+            force_terminal=True,
+            color_system=color_system,
+            legacy_windows=False,
+            no_color=False,
+            _environ={},
+        )
+        console.print(text)
+        output = file.getvalue()
+        assert f"\x1b[{expected_codes[color_system]}mvalue" in output
+        link_ids.extend(re.findall(r"\x1b\]8;id=([^;]+);https://example\.com", output))
+    assert len(link_ids) == 2
+
+
 def test_set_length():
     text = Text("Hello")
     text.set_length(5)
