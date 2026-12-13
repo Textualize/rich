@@ -33,13 +33,14 @@ from rich.containers import Lines
 from rich.padding import Padding, PaddingDimensions
 
 from ._loop import loop_first
+from ._pick import pick_bool
 from .cells import cell_len
 from .color import Color, blend_rgb
 from .jupyter import JupyterMixin
 from .measure import Measurement
 from .segment import Segment, Segments
 from .style import Style, StyleType
-from .text import Text
+from .text import DEFAULT_JUSTIFY, DEFAULT_OVERFLOW, Text
 
 TokenType = tuple[str, ...]
 
@@ -586,6 +587,25 @@ class Syntax(JupyterMixin):
             )
         return column_width
 
+    @staticmethod
+    def _wrap_text(console: Console, text: Text, options: ConsoleOptions) -> Lines:
+        """Wrap text with the same settings ``Text.__rich_console__`` would use.
+
+        The text's own justify, overflow and no_wrap take precedence over the options,
+        and nothing is rendered when there is no room, as in ``Console.render``.
+        """
+        if options.max_width < 1:
+            return Lines()
+        tab_size = console.tab_size if text.tab_size is None else text.tab_size
+        return text.wrap(
+            console,
+            options.max_width,
+            justify=text.justify or options.justify or DEFAULT_JUSTIFY,
+            overflow=text.overflow or options.overflow or DEFAULT_OVERFLOW,
+            tab_size=tab_size or 8,
+            no_wrap=pick_bool(text.no_wrap, options.no_wrap, False),
+        )
+
     def _get_number_styles(self, console: Console) -> tuple[Style, Style, Style]:
         """Get background, number, and highlight styles for line numbers."""
         background_style = self._get_base_style()
@@ -754,6 +774,7 @@ class Syntax(JupyterMixin):
                 yield from syntax_line
             return
 
+        wrap_options = render_options.update(justify="left")
         for line_no, line in enumerate(lines, self.start_line + line_offset):
             if self.word_wrap:
                 wrapped_lines = [
@@ -767,14 +788,7 @@ class Syntax(JupyterMixin):
                         style=background_style,
                         pad=not transparent_background,
                     )
-                    for wrapped_line in line.wrap(
-                        console,
-                        render_options.max_width,
-                        justify="left",
-                        overflow=render_options.overflow,
-                        tab_size=self.tab_size,
-                        no_wrap=render_options.no_wrap,
-                    )
+                    for wrapped_line in self._wrap_text(console, line, wrap_options)
                 ]
             else:
                 segments = list(line.render(console, end=""))

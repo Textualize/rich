@@ -487,6 +487,32 @@ def test_word_wrap_without_line_numbers_transparent_theme_is_not_padded() -> Non
     assert console.file.getvalue() == "second line \nwraps around \nhere\n"
 
 
+def test_word_wrap_with_line_numbers_transparent_theme_is_not_padded() -> None:
+    console = Console(width=18, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax(
+        "second line wraps around here",
+        lexer="text",
+        theme="ansi_dark",
+        word_wrap=True,
+        line_numbers=True,
+    )
+
+    console.print(syntax)
+
+    assert console.file.getvalue() == "  1 second line \n    wraps around \n    here\n"
+
+
+def test_word_wrap_with_line_numbers_no_room_for_code() -> None:
+    console = Console(width=5, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax(
+        "x = 1\n", lexer="python", word_wrap=True, line_numbers=True, padding=(0, 1)
+    )
+
+    console.print(syntax)
+
+    assert console.file.getvalue() == ""
+
+
 if __name__ == "__main__":
     syntax = Panel.fit(
         Syntax(
