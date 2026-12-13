@@ -731,7 +731,18 @@ class Syntax(JupyterMixin):
         ) = self._get_number_styles(console)
 
         if self.word_wrap and not self.line_numbers:
-            text = Text("\n").join(lines)
+            if not lines:
+                return
+            # Join with a separator carrying the lines' own attributes, so the
+            # joined text wraps and justifies exactly as each line would alone.
+            first_line = lines[0]
+            text = Text(
+                "\n",
+                justify=first_line.justify,
+                overflow=first_line.overflow,
+                no_wrap=first_line.no_wrap,
+                tab_size=first_line.tab_size,
+            ).join(lines)
             syntax_lines = console.render_lines(
                 text,
                 render_options.update(height=None, justify="left"),

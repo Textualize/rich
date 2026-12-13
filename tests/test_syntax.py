@@ -456,6 +456,37 @@ def test_word_wrap_without_line_numbers_with_line_range() -> None:
     )
 
 
+@pytest.mark.parametrize("line_range", [(3, 2), (5, 5), (10, 12)])
+def test_word_wrap_without_line_numbers_empty_line_range(line_range) -> None:
+    console = Console(width=14, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax(
+        "first\nsecond\nthird\n",
+        lexer="text",
+        word_wrap=True,
+        line_numbers=False,
+        line_range=line_range,
+    )
+
+    console.print(syntax)
+
+    assert console.file.getvalue() == ""
+
+
+def test_word_wrap_without_line_numbers_transparent_theme_is_not_padded() -> None:
+    console = Console(width=14, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax(
+        "second line wraps around here",
+        lexer="text",
+        theme="ansi_dark",
+        word_wrap=True,
+        line_numbers=False,
+    )
+
+    console.print(syntax)
+
+    assert console.file.getvalue() == "second line \nwraps around \nhere\n"
+
+
 if __name__ == "__main__":
     syntax = Panel.fit(
         Syntax(
