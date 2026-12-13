@@ -158,6 +158,15 @@ def test_stylize_negative_index():
     assert text._spans == [Span(7, 12, "bold")]
 
 
+@pytest.mark.parametrize("method", ["stylize", "stylize_before"])
+def test_stylize_negative_start_before_text(method: str) -> None:
+    """Regression test for https://github.com/Textualize/rich/issues/4245"""
+    text = Text("abc")
+    getattr(text, method)("red", -4)
+    assert text.spans == [Span(0, 3, "red")]
+    assert text[1:].spans == [Span(0, 2, "red")]
+
+
 def test_highlight_regex():
     # As a string
     text = Text("peek-a-boo")
