@@ -700,16 +700,42 @@ class Syntax(JupyterMixin):
                     text, options=options.update(width=code_width)
                 )
             else:
-                for line in text.split("\n", allow_blank=True):
-                    line_style = console.get_style(line.style, default=Style.null())
+                background_style = self.background_style
+                # Text.render skips the base style on lines without spans,
+                # so apply it to those lines here, as joining the lines would.
+                line_style = background_style + console.get_style(
+                    text.style, default=Style.null()
+                )
+                text_options = options.update(width=code_width, justify="left")
+                overflow = text.overflow or text_options.overflow or DEFAULT_OVERFLOW
+                if (
+                    code_width < 1
+                    or overflow == "ignore"
+                    or text.justify != "left"
+                    or not text.no_wrap
+                ):
+                    text_lines = self._wrap_text(console, text, text_options)
+                else:
+                    # Equivalent to Text.wrap for unwrapped, left-justified text,
+                    # without building intermediate Lines.
+                    tab_size = (
+                        console.tab_size if text.tab_size is None else text.tab_size
+                    )
+                    text_lines = text.split("\n", allow_blank=True)
+                    for line in text_lines:
+                        if "\t" in line:
+                            line.expand_tabs(tab_size or 8)
+                        line.truncate(code_width, overflow=overflow, pad=True)
+                for line in text_lines:
                     yield from Segment.adjust_line_length(
                         list(
                             Segment.apply_style(
-                                line.render(console), self.background_style
+                                line.render(console),
+                                background_style if line.spans else line_style,
                             )
                         ),
                         code_width,
-                        style=line_style,
+                        style=background_style,
                     )
                     yield Segment.line()
             return

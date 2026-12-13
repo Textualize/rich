@@ -513,6 +513,36 @@ def test_word_wrap_with_line_numbers_no_room_for_code() -> None:
     assert console.file.getvalue() == ""
 
 
+def test_no_wrap_respects_overflow() -> None:
+    console = Console(width=5, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax("abcdefgh", "text", word_wrap=False, line_numbers=False)
+
+    console.print(syntax, overflow="ellipsis")
+
+    assert console.file.getvalue() == "abcd\u2026\n"
+
+
+def test_no_wrap_blank_lines_keep_theme_background() -> None:
+    console = Console(
+        width=4,
+        file=io.StringIO(),
+        legacy_windows=False,
+        force_terminal=True,
+        color_system="truecolor",
+    )
+    syntax = Syntax("a\n\nb", "text")
+
+    console.print(syntax)
+
+    background = "\x1b[48;2;39;40;34m"
+    foreground = "\x1b[38;2;248;248;242;48;2;39;40;34m"
+    assert console.file.getvalue() == (
+        f"{foreground}a\x1b[0m{background}   \x1b[0m\n"
+        f"{background}    \x1b[0m\n"
+        f"{foreground}b\x1b[0m{background}   \x1b[0m\n"
+    )
+
+
 if __name__ == "__main__":
     syntax = Panel.fit(
         Syntax(
