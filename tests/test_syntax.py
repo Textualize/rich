@@ -543,6 +543,14 @@ def test_no_wrap_blank_lines_keep_theme_background() -> None:
     )
 
 
+def test_highlight_line_range_keeps_text_before_range() -> None:
+    code = "first = 1\nsecond = 2\nthird = 3\n"
+    text = Syntax(code, "python").highlight(code, line_range=(2, 3))
+
+    assert text.plain == code
+    assert all(span.start >= len("first = 1\n") for span in text.spans)
+
+
 if __name__ == "__main__":
     syntax = Panel.fit(
         Syntax(

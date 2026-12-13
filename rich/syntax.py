@@ -508,16 +508,18 @@ class Syntax(JupyterMixin):
                     line_no = 0
                     _line_start = line_start - 1 if line_start else 0
 
-                    # Skip over tokens until line start
+                    # Emit text before line start as one unstyled chunk
+                    skipped: list[str] = []
                     while line_no < _line_start:
                         try:
                             _token_type, token = next(tokens)
                         except StopIteration:
                             break
+                        skipped.append(token)
                         if token.endswith("\n"):
                             line_no += 1
-                    if line_no:
-                        yield ("\n" * line_no, None)
+                    if skipped:
+                        yield ("".join(skipped), None)
                     # Generate spans until line end
                     for token_type, token in tokens:
                         yield (token, _get_theme_style(token_type))
