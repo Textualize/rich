@@ -730,6 +730,30 @@ class Syntax(JupyterMixin):
             highlight_number_style,
         ) = self._get_number_styles(console)
 
+        if self.word_wrap and not self.line_numbers:
+            if not lines:
+                return
+            # Join with a separator carrying the lines' own attributes, so the
+            # joined text wraps and justifies exactly as each line would alone.
+            first_line = lines[0]
+            text = Text(
+                "\n",
+                justify=first_line.justify,
+                overflow=first_line.overflow,
+                no_wrap=first_line.no_wrap,
+                tab_size=first_line.tab_size,
+            ).join(lines)
+            syntax_lines = console.render_lines(
+                text,
+                render_options.update(height=None, justify="left"),
+                style=background_style,
+                pad=not transparent_background,
+                new_lines=True,
+            )
+            for syntax_line in syntax_lines:
+                yield from syntax_line
+            return
+
         for line_no, line in enumerate(lines, self.start_line + line_offset):
             if self.word_wrap:
                 wrapped_lines = console.render_lines(
