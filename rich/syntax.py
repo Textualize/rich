@@ -33,13 +33,14 @@ from rich.containers import Lines
 from rich.padding import Padding, PaddingDimensions
 
 from ._loop import loop_first
+from ._pick import pick_bool
 from .cells import cell_len
 from .color import Color, blend_rgb
 from .jupyter import JupyterMixin
 from .measure import Measurement
 from .segment import Segment, Segments
 from .style import Style, StyleType
-from .text import Text
+from .text import DEFAULT_JUSTIFY, DEFAULT_OVERFLOW, Text
 
 TokenType = tuple[str, ...]
 
@@ -507,15 +508,18 @@ class Syntax(JupyterMixin):
                     line_no = 0
                     _line_start = line_start - 1 if line_start else 0
 
-                    # Skip over tokens until line start
+                    # Emit text before line start as one unstyled chunk
+                    skipped: list[str] = []
                     while line_no < _line_start:
                         try:
                             _token_type, token = next(tokens)
                         except StopIteration:
                             break
-                        yield (token, None)
+                        skipped.append(token)
                         if token.endswith("\n"):
                             line_no += 1
+                    if skipped:
+                        yield ("".join(skipped), None)
                     # Generate spans until line end
                     for token_type, token in tokens:
                         yield (token, _get_theme_style(token_type))
@@ -585,6 +589,25 @@ class Syntax(JupyterMixin):
                 + NUMBERS_COLUMN_DEFAULT_PADDING
             )
         return column_width
+
+    @staticmethod
+    def _wrap_text(console: Console, text: Text, options: ConsoleOptions) -> Lines:
+        """Wrap text with the same settings ``Text.__rich_console__`` would use.
+
+        The text's own justify, overflow and no_wrap take precedence over the options,
+        and nothing is rendered when there is no room, as in ``Console.render``.
+        """
+        if options.max_width < 1:
+            return Lines()
+        tab_size = console.tab_size if text.tab_size is None else text.tab_size
+        return text.wrap(
+            console,
+            options.max_width,
+            justify=text.justify or options.justify or DEFAULT_JUSTIFY,
+            overflow=text.overflow or options.overflow or DEFAULT_OVERFLOW,
+            tab_size=tab_size or 8,
+            no_wrap=pick_bool(text.no_wrap, options.no_wrap, False),
+        )
 
     def _get_number_styles(self, console: Console) -> tuple[Style, Style, Style]:
         """Get background, number, and highlight styles for line numbers."""
@@ -680,15 +703,44 @@ class Syntax(JupyterMixin):
                     text, options=options.update(width=code_width)
                 )
             else:
-                syntax_lines = console.render_lines(
-                    text,
-                    options.update(width=code_width, height=None, justify="left"),
-                    style=self.background_style,
-                    pad=True,
-                    new_lines=True,
+                background_style = self.background_style
+                # Text.render skips the base style on lines without spans,
+                # so apply it to those lines here, as joining the lines would.
+                line_style = background_style + console.get_style(
+                    text.style, default=Style.null()
                 )
-                for syntax_line in syntax_lines:
-                    yield from syntax_line
+                text_options = options.update(width=code_width, justify="left")
+                overflow = text.overflow or text_options.overflow or DEFAULT_OVERFLOW
+                if (
+                    code_width < 1
+                    or overflow == "ignore"
+                    or text.justify != "left"
+                    or not text.no_wrap
+                ):
+                    text_lines = self._wrap_text(console, text, text_options)
+                else:
+                    # Equivalent to Text.wrap for unwrapped, left-justified text,
+                    # without building intermediate Lines.
+                    tab_size = (
+                        console.tab_size if text.tab_size is None else text.tab_size
+                    )
+                    text_lines = text.split("\n", allow_blank=True)
+                    for line in text_lines:
+                        if "\t" in line:
+                            line.expand_tabs(tab_size or 8)
+                        line.truncate(code_width, overflow=overflow, pad=True)
+                for line in text_lines:
+                    yield from Segment.adjust_line_length(
+                        list(
+                            Segment.apply_style(
+                                line.render(console),
+                                background_style if line.spans else line_style,
+                            )
+                        ),
+                        code_width,
+                        style=background_style,
+                    )
+                    yield Segment.line()
             return
 
         start_line, end_line = self.line_range or (None, None)
@@ -730,14 +782,49 @@ class Syntax(JupyterMixin):
             highlight_number_style,
         ) = self._get_number_styles(console)
 
-        for line_no, line in enumerate(lines, self.start_line + line_offset):
-            if self.word_wrap:
-                wrapped_lines = console.render_lines(
-                    line,
-                    render_options.update(height=None, justify="left"),
+        wrap_options = render_options.update(justify="left")
+        if self.word_wrap and not self.line_numbers:
+            if not lines:
+                return
+            # Join with a separator carrying the lines' own attributes, so the
+            # joined text wraps and justifies exactly as each line would alone.
+            first_line = lines[0]
+            text = Text(
+                "\n",
+                justify=first_line.justify,
+                overflow=first_line.overflow,
+                no_wrap=first_line.no_wrap,
+                tab_size=first_line.tab_size,
+            ).join(lines)
+            for wrapped_text_line in self._wrap_text(console, text, wrap_options):
+                yield from _Segment.adjust_line_length(
+                    list(
+                        _Segment.apply_style(
+                            wrapped_text_line.render(console), background_style
+                        )
+                    ),
+                    render_options.max_width,
                     style=background_style,
                     pad=not transparent_background,
                 )
+                yield new_line
+            return
+
+        for line_no, line in enumerate(lines, self.start_line + line_offset):
+            if self.word_wrap:
+                wrapped_lines = [
+                    _Segment.adjust_line_length(
+                        list(
+                            _Segment.apply_style(
+                                wrapped_line.render(console), background_style
+                            )
+                        ),
+                        render_options.max_width,
+                        style=background_style,
+                        pad=not transparent_background,
+                    )
+                    for wrapped_line in self._wrap_text(console, line, wrap_options)
+                ]
             else:
                 segments = list(line.render(console, end=""))
                 if options.no_wrap:
@@ -756,7 +843,7 @@ class Syntax(JupyterMixin):
                 wrapped_line_left_pad = _Segment(
                     " " * numbers_column_width + " ", background_style
                 )
-                for first, wrapped_line in loop_first(wrapped_lines):
+                for first, wrapped_segments in loop_first(wrapped_lines):
                     if first:
                         line_column = str(line_no).rjust(numbers_column_width - 2) + " "
                         if highlight_line(line_no):
@@ -767,11 +854,11 @@ class Syntax(JupyterMixin):
                             yield _Segment(line_column, number_style)
                     else:
                         yield wrapped_line_left_pad
-                    yield from wrapped_line
+                    yield from wrapped_segments
                     yield new_line
             else:
-                for wrapped_line in wrapped_lines:
-                    yield from wrapped_line
+                for wrapped_segments in wrapped_lines:
+                    yield from wrapped_segments
                     yield new_line
 
     def _apply_stylized_ranges(self, text: Text) -> None:
