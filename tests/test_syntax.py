@@ -435,6 +435,84 @@ def test_padding_plus_wrap() -> None:
     assert output == expected
 
 
+def test_word_wrap_without_line_numbers_with_line_range() -> None:
+    console = Console(width=14, file=io.StringIO(), legacy_windows=False, record=True)
+    syntax = Syntax(
+        "first line should not appear\n"
+        "second line wraps around here\n"
+        "third line stays\n"
+        "fourth line should not appear",
+        lexer="text",
+        word_wrap=True,
+        line_numbers=False,
+        line_range=(2, 3),
+    )
+
+    console.print(syntax)
+
+    assert (
+        console.export_text()
+        == "second line   \nwraps around  \nhere          \nthird line    \nstays         \n"
+    )
+
+
+@pytest.mark.parametrize("line_range", [(3, 2), (5, 5), (10, 12)])
+def test_word_wrap_without_line_numbers_empty_line_range(line_range) -> None:
+    console = Console(width=14, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax(
+        "first\nsecond\nthird\n",
+        lexer="text",
+        word_wrap=True,
+        line_numbers=False,
+        line_range=line_range,
+    )
+
+    console.print(syntax)
+
+    assert console.file.getvalue() == ""
+
+
+def test_word_wrap_without_line_numbers_transparent_theme_is_not_padded() -> None:
+    console = Console(width=14, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax(
+        "second line wraps around here",
+        lexer="text",
+        theme="ansi_dark",
+        word_wrap=True,
+        line_numbers=False,
+    )
+
+    console.print(syntax)
+
+    assert console.file.getvalue() == "second line \nwraps around \nhere\n"
+
+
+def test_word_wrap_with_line_numbers_transparent_theme_is_not_padded() -> None:
+    console = Console(width=18, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax(
+        "second line wraps around here",
+        lexer="text",
+        theme="ansi_dark",
+        word_wrap=True,
+        line_numbers=True,
+    )
+
+    console.print(syntax)
+
+    assert console.file.getvalue() == "  1 second line \n    wraps around \n    here\n"
+
+
+def test_word_wrap_with_line_numbers_no_room_for_code() -> None:
+    console = Console(width=5, file=io.StringIO(), legacy_windows=False)
+    syntax = Syntax(
+        "x = 1\n", lexer="python", word_wrap=True, line_numbers=True, padding=(0, 1)
+    )
+
+    console.print(syntax)
+
+    assert console.file.getvalue() == ""
+
+
 if __name__ == "__main__":
     syntax = Panel.fit(
         Syntax(
