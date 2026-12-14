@@ -461,6 +461,9 @@ class Traceback:
             set() if _visited_exceptions is None else _visited_exceptions
         )
 
+        # Ids of exceptions already in the chain, to stop on cycles (as traceback does)
+        seen_exceptions: set[int] = {id(exc_value)}
+
         def safe_str(_object: Any) -> str:
             """Don't allow exceptions from __str__ to propagate."""
             try:
@@ -586,7 +589,8 @@ class Traceback:
 
             if not grouped_exceptions:
                 cause = getattr(exc_value, "__cause__", None)
-                if cause is not None and cause is not exc_value:
+                if cause is not None and id(cause) not in seen_exceptions:
+                    seen_exceptions.add(id(cause))
                     exc_type = cause.__class__
                     exc_value = cause
                     # __traceback__ can be None, e.g. for exceptions raised by the
@@ -596,9 +600,12 @@ class Traceback:
                     continue
 
                 cause = exc_value.__context__
-                if cause is not None and not getattr(
-                    exc_value, "__suppress_context__", False
+                if (
+                    cause is not None
+                    and id(cause) not in seen_exceptions
+                    and not getattr(exc_value, "__suppress_context__", False)
                 ):
+                    seen_exceptions.add(id(cause))
                     exc_type = cause.__class__
                     exc_value = cause
                     traceback = cause.__traceback__

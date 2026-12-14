@@ -396,3 +396,23 @@ def test_recursive_exception() -> None:
             console.print_exception(show_locals=True)
 
     bar()
+
+
+def test_cause_context_cycle() -> None:
+    """Regression test for https://github.com/Textualize/rich/issues/4238
+
+    An exception chain may loop through __cause__ and __context__; each
+    exception should be extracted once, as the traceback module does.
+    """
+    inner = ValueError("inner")
+    try:
+        try:
+            raise RuntimeError("outer") from inner
+        except RuntimeError:
+            # inner.__context__ is now the RuntimeError, whose __cause__ is inner
+            raise inner
+    except ValueError as error:
+        trace = Traceback.extract(type(error), error, error.__traceback__)
+
+    assert inner.__context__.__cause__ is inner
+    assert [stack.exc_type for stack in trace.stacks] == ["ValueError", "RuntimeError"]
