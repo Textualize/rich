@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dropped support for Python 3.9
 - Added support for Python 3.15
 - Switched from Poetry to uv for packaging and development
+- `console.get_windows_console_features` and `console.detect_legacy_windows` now have an optional `file` parameter https://github.com/Textualize/rich/pull/4072
+
+### Fixed
+
+- Fixed the auto-detection of `Console.legacy_windows` for the stderr stream, when stdout is redirected https://github.com/Textualize/rich/pull/4072
+- Fixed legacy Windows rendering for the stderr stream https://github.com/Textualize/rich/pull/4072
 
 ## [15.0.0] - 2026-04-12
 
