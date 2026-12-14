@@ -458,7 +458,7 @@ class Text(JupyterMixin):
         if style:
             length = len(self)
             if start < 0:
-                start = length + start
+                start = max(0, length + start)
             if end is None:
                 end = length
             if end < 0:
@@ -484,7 +484,7 @@ class Text(JupyterMixin):
         if style:
             length = len(self)
             if start < 0:
-                start = length + start
+                start = max(0, length + start)
             if end is None:
                 end = length
             if end < 0:
